@@ -1,0 +1,46 @@
+# =============================================================================
+# Job Search Agent — tests et publication d'une version
+# Auteur : Tarak Ben Abda – décembre 2026
+# FR : tests à chaque envoi. Publication : onglet « Actions » > « Publier une
+#      version » > « Run workflow ». Le numéro vient du fichier VERSION.
+# EN : tests on every push. Release: "Actions" tab > this workflow > "Run
+#      workflow". The version number comes from the VERSION file.
+# =============================================================================
+name: Publier une version
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m pip install --quiet --break-system-packages python-docx
+      - run: python3 tests/test_skill.py
+  publier:
+    if: github.event_name == 'workflow_dispatch'
+    needs: tests
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fabriquer et publier
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V=$(cat VERSION)
+          python3 tools/build.py
+          { cat <<'N'
+          **English**: download `agent-recherche-emploi.skill` below, then follow the [installation steps](https://github.com/TarakBenAbda/Job_Search_Agent#installation).
+
+          **Français** : télécharge `agent-recherche-emploi.skill` ci-dessous, puis suis les [étapes d'installation](https://github.com/TarakBenAbda/Job_Search_Agent#installation-1).
+
+          N
+          sed -n "/^## $V/,/^## [0-9]/{/^## /d;p}" CHANGELOG.md; } > notes.md
+          gh release create "v$V" dist/agent-recherche-emploi.skill -R "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --title "Job Search Agent $V" --notes-file notes.md
